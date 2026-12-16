@@ -1,9 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    Builds a local qbPortWeaver MSI installer for testing purposes.
+    Builds the qbPortWeaver MSI installer.
 
 .DESCRIPTION
-    Mirrors the CI build-release.yml pipeline locally:
+    Used locally for testing, and by CI: build-release.yml builds the released MSI
+    with it, and build.yml runs it on every pull request.
       1. Publishes both projects as self-contained single-file win-x64 executables
       2. Builds the MSI installer using WiX Toolset v7
 
@@ -58,7 +59,6 @@ Show-Ok "Version : $Version"
 
 # ---------------------------------------------------------------------------
 # Step 2: Publish both projects as self-contained single-file win-x64 executables
-#         This matches the CI build-release.yml publish step exactly.
 #         Output lands in: <project>\bin\Release\<tfm>\win-x64\publish\
 # ---------------------------------------------------------------------------
 Show-Step 'Publishing self-contained single-file executables...'

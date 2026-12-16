@@ -55,7 +55,7 @@ master  ────────────────────────
    # or
    git checkout -b feature/my-feature origin/<new-release>
    ```
-   Opening the pull request runs the **Build Check** workflow (a Release build with warnings treated as errors); make sure it passes before merging.
+   Opening the pull request runs the **Build Check** workflow (a Release build with warnings treated as errors, then the MSI installer); make sure it passes before merging.
 
 3. **Merge the release branch into `master`** once all testing is complete, before tagging:
    ```

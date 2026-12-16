@@ -1,7 +1,7 @@
 name: Build and Release
 
 # Triggers on any tag push matching v* (e.g. vX.Y.Z).
-# Can also be run manually to rebuild and republish an existing tag.
+# Can also be run manually for an existing tag, e.g. when the run the tag push started has failed.
 on:
   push:
     tags:
@@ -13,9 +13,14 @@ on:
         description: 'Release tag to build - must include the v prefix (e.g. vX.Y.Z)'
         required: true
         type: string
+      force:
+        description: 'Replace the files of a release that already exists. The new MSI has a new hash, so Chocolatey and winget installs of this version fail if it is already published there'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false  # queue rather than cancel so no release is skipped
 
 permissions:
@@ -41,9 +46,6 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($env:GH_EVENT_NAME -eq 'workflow_dispatch') {
             $tag = $env:GH_INPUT_TAG
-            if (-not $tag.StartsWith('v')) {
-              throw "Tag must start with 'v' (e.g. vX.Y.Z). Got: $tag"
-            }
             # No tag-existence check here. This step runs before the checkout below, so there is no
             # repository yet and no 'origin' remote: git exits 128, and the guard that used to sit
             # here fired on every manual run, reporting a tag as missing when it was present. The
@@ -52,10 +54,31 @@ jobs:
           } else {
             $tag = $env:GH_REF_NAME
           }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag must have the form vX.Y.Z. Got: $tag"
+          }
           $version = $tag.TrimStart('v')
           "TAG=$tag"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Building version: $version  (tag: $tag)"
+
+      # Chocolatey and winget both record the hash of the MSI they were given, and a rebuild never
+      # produces the same bytes, so replacing the file of a published version breaks its installs.
+      # Checked here rather than at the upload so the run stops before building anything.
+      - name: Refuse to replace an existing release
+        if: ${{ !inputs.force }}
+        shell: pwsh
+        env:
+          GH_TOKEN:    ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.TAG }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            throw "Release $env:RELEASE_TAG already exists. Run this workflow manually with 'force' ticked to replace its files."
+          }
+          Write-Host "No release exists for $env:RELEASE_TAG yet."
+          exit 0  # gh's "not found" exit code would otherwise become the step's result
 
       # -----------------------------------------------------------------------
       # 2. Checkout - full history lets --generate-notes span all commits
@@ -68,6 +91,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false  # nothing after this uses git, and this job's token can write
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       # -----------------------------------------------------------------------
@@ -78,6 +102,11 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: '10.x'
+
+      # global.json decides which of the installed SDKs is used, and the SDK decides which .NET
+      # runtime is bundled into the release. Logged so that can be checked afterwards.
+      - name: Show the .NET SDK in use
+        run: dotnet --version
 
       # -----------------------------------------------------------------------
       # 4. Pre-flight gates against the tag. Both run before the build so a release that cannot be
@@ -161,48 +190,8 @@ jobs:
           Write-Host "What's New content check passed."
 
       # -----------------------------------------------------------------------
-      # 5. Publish both projects (self-contained single-file, version stamped from the tag)
-      # -----------------------------------------------------------------------
-      - name: Publish application
-        shell: pwsh
-        env:
-          BUILD_VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $v = $env:BUILD_VERSION
-          $projects = @(
-            'qbPortWeaver\qbPortWeaver.csproj'
-            'HelperService\qbPortWeaver.HelperService.csproj'
-          )
-          foreach ($proj in $projects) {
-            dotnet publish $proj `
-              --configuration Release `
-              --runtime win-x64 `
-              --self-contained true `
-              -p:PublishSingleFile=true `
-              -p:Version=$v `
-              -p:FileVersion="$v.0" `
-              -p:AssemblyVersion="$v.0" `
-              /warnaserror
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
-      # -----------------------------------------------------------------------
-      # 6. Install WiX Toolset v7 (pinned to 7.0.1)
-      # -----------------------------------------------------------------------
-      - name: Install WiX Toolset
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet tool update --global wix --version "7.0.1"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add WixToolset.UI.wixext/7.0.1 WixToolset.Util.wixext/7.0.1 --global -acceptEula wix7
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix --version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # -----------------------------------------------------------------------
-      # 7. Build the MSI installer
+      # 5. Publish both projects and build the MSI installer. build.yml runs the same script on
+      #    every pull request, so a failure here has normally been caught before the tag.
       # -----------------------------------------------------------------------
       - name: Build MSI installer
         id: msi
@@ -211,31 +200,11 @@ jobs:
           BUILD_VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = $env:BUILD_VERSION
-          $tfm     = (Select-String -Path 'qbPortWeaver\qbPortWeaver.csproj' -Pattern '<TargetFramework>([^<]+)</TargetFramework>').Matches[0].Groups[1].Value
-
-          wix build installer\qbPortWeaver.wxs `
-            -acceptEula wix7 `
-            -arch x64 `
-            -ext WixToolset.UI.wixext `
-            -ext WixToolset.Util.wixext `
-            -b installer\ `
-            -d ProductVersion=$version `
-            -d TFM=$tfm `
-            -out "installer\qbPortWeaver_${version}_Setup.msi"
-
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $setupMsi = "installer\qbPortWeaver_${version}_Setup.msi"
-          if (-not (Test-Path $setupMsi)) {
-            throw "Expected installer not found: $setupMsi"
-          }
-
-          "SETUP_PATH=$setupMsi" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Installer ready: $setupMsi"
+          .\scripts\Build-LocalMsi.ps1 -Version $env:BUILD_VERSION
+          "SETUP_PATH=installer\qbPortWeaver_$($env:BUILD_VERSION)_Setup.msi" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       # -----------------------------------------------------------------------
-      # 8. Compute SHA256 checksum of the local MSI
+      # 6. Compute SHA256 checksum of the local MSI
       #    (computed here so we avoid re-downloading from the release later)
       # -----------------------------------------------------------------------
       - name: Compute installer checksum
@@ -261,7 +230,7 @@ jobs:
           "CHECKSUM=$checksum"    | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       # -----------------------------------------------------------------------
-      # 9. Stamp version, URL, and checksum into the Chocolatey package files
+      # 7. Stamp version, URL, and checksum into the Chocolatey package files
       # -----------------------------------------------------------------------
       - name: Update Chocolatey package files
         shell: pwsh
@@ -291,7 +260,7 @@ jobs:
           Write-Host "Chocolatey package files updated for v$version"
 
       # -----------------------------------------------------------------------
-      # 10. Validate that all TEMPLATE_ placeholders were replaced
+      # 8. Validate that all TEMPLATE_ placeholders were replaced
       # -----------------------------------------------------------------------
       - name: Validate placeholder substitution
         shell: pwsh
@@ -313,7 +282,7 @@ jobs:
           Write-Host "All placeholders replaced successfully."
 
       # -----------------------------------------------------------------------
-      # 11. Install community validation extension and pack the Chocolatey package
+      # 9. Install community validation extension and pack the Chocolatey package
       #     The extension hooks into choco pack and validates automatically in v2.x -
       #     there is no separate choco validate command.
       # -----------------------------------------------------------------------
@@ -324,7 +293,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # -----------------------------------------------------------------------
-      # 12. Pack the Chocolatey package
+      # 10. Pack the Chocolatey package
       # -----------------------------------------------------------------------
       - name: Pack Chocolatey package
         id: pack
@@ -343,7 +312,7 @@ jobs:
           "NUPKG_PATH=$($nupkg.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       # -----------------------------------------------------------------------
-      # 13. Create GitHub Release with auto-generated notes, or update existing.
+      # 11. Create GitHub Release with auto-generated notes, or update existing.
       #     Uploads both the MSI installer and the Chocolatey package (.nupkg)
       #     so the publish workflow can download the .nupkg directly from the release.
       # -----------------------------------------------------------------------
@@ -352,6 +321,7 @@ jobs:
         env:
           GH_TOKEN:    ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.version.outputs.TAG }}
+          FORCE:       ${{ inputs.force }}
           SETUP_PATH:  ${{ steps.msi.outputs.SETUP_PATH }}
           NUPKG_PATH:  ${{ steps.pack.outputs.NUPKG_PATH }}
         run: |
@@ -360,15 +330,22 @@ jobs:
           $msi   = $env:SETUP_PATH
           $nupkg = $env:NUPKG_PATH
 
-          # Check whether the release already exists (e.g. manual re-run)
-          gh release view $tag 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $tag already exists - uploading assets"
-            gh release upload $tag $msi $nupkg --clobber
+          # An existing release is only updated when 'force' was ticked. Without it, create fails if
+          # one has appeared since the check at the start of the job.
+          $exists = $false
+          if ($env:FORCE -eq 'true') {
+            gh release view $tag --repo $env:GITHUB_REPOSITORY 2>&1 | Out-Null
+            $exists = $LASTEXITCODE -eq 0
+          }
+          if ($exists) {
+            Write-Host "Release $tag already exists - replacing its assets"
+            gh release upload $tag $msi $nupkg --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             Write-Host "Creating release $tag"
             gh release create $tag $msi $nupkg `
+              --repo $env:GITHUB_REPOSITORY `
+              --verify-tag `
               --title "qbPortWeaver $tag" `
               --generate-notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

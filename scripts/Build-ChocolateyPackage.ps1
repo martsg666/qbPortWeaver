@@ -5,19 +5,15 @@
 .DESCRIPTION
     This script mirrors the CI build-release.yml pipeline locally:
       1. Resolves the version from qbPortWeaver.csproj (or -Version parameter)
-      2. Publishes both projects as self-contained single-file win-x64 executables
-      3. Builds the MSI installer using WiX Toolset v4
-      4. Computes the SHA256 checksum of the local MSI
-      5. Stamps the version, expected GitHub download URL, and checksum into a
+      2. Publishes both projects and builds the MSI installer (Build-LocalMsi.ps1)
+      3. Computes the SHA256 checksum of the local MSI
+      4. Stamps the version, expected GitHub download URL, and checksum into a
          temporary copy of the choco/ package source files
-      6. Installs the community validation extension (idempotent) and runs
+      5. Installs the community validation extension (idempotent) and runs
          `choco pack` - the extension hooks in and validates automatically
 
     The choco/ source files are NOT permanently modified - all edits are written
     to a temp staging directory that is cleaned up after packing.
-
-    WiX Toolset v4 is installed/updated automatically by this script.
-    To install manually: dotnet tool update --global wix --version "4.0.6"
 
     To push the resulting .nupkg to the Chocolatey Community Repository, run:
       choco push <path-to.nupkg> --source https://push.chocolatey.org/ --api-key <key>
@@ -77,80 +73,17 @@ Show-Ok "Version : $Version"
 Show-Ok "Tag     : $tag"
 
 # ---------------------------------------------------------------------------
-# Step 2: Publish both projects as self-contained single-file win-x64 executables
-#         This matches the CI build-release.yml publish step exactly.
-#         Output lands in: <project>\bin\Release\<tfm>\win-x64\publish\
-# ---------------------------------------------------------------------------
-Show-Step 'Publishing self-contained single-file executables...'
-
-$tfm = (Select-String -Path (Join-Path $repoRoot 'qbPortWeaver\qbPortWeaver.csproj') -Pattern '<TargetFramework>([^<]+)</TargetFramework>').Matches[0].Groups[1].Value
-
-Push-Location $repoRoot
-try {
-    foreach ($proj in @('qbPortWeaver\qbPortWeaver.csproj', 'HelperService\qbPortWeaver.HelperService.csproj')) {
-        dotnet publish $proj `
-            --configuration Release `
-            --runtime win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:Version=$Version `
-            -p:FileVersion="$Version.0" `
-            -p:AssemblyVersion="$Version.0" `
-            /warnaserror
-
-        if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $proj" }
-    }
-} finally {
-    Pop-Location
-}
-
-$publishedExes = @(
-    Join-Path $repoRoot "qbPortWeaver\bin\Release\$tfm\win-x64\publish\qbPortWeaver.exe"
-    Join-Path $repoRoot "HelperService\bin\Release\$tfm\win-x64\publish\qbPortWeaver.HelperService.exe"
-)
-
-foreach ($exe in $publishedExes) {
-    if (-not (Test-Path $exe)) { throw "Expected publish output not found: $exe" }
-    Show-Ok "Published : $exe"
-}
-
-# ---------------------------------------------------------------------------
-# Step 3: Build the MSI installer using WiX Toolset v4
+# Step 2: Publish both projects and build the MSI installer
+#         Delegated to Build-LocalMsi.ps1, which throws if any part of it fails.
 #         Output: installer\qbPortWeaver_{version}_Setup.msi
 # ---------------------------------------------------------------------------
-Show-Step 'Building MSI installer with WiX Toolset v4...'
+& (Join-Path $PSScriptRoot 'Build-LocalMsi.ps1') -Version $Version
 
-# Install/update WiX (idempotent - installs if missing, updates if present)
-dotnet tool update --global wix --version "4.0.6"
-if ($LASTEXITCODE -ne 0) { throw 'Failed to install/update WiX Toolset.' }
-
-# Install required extensions pinned to v4 (safe to run if already present)
-wix extension add WixToolset.UI.wixext/4.0.6 WixToolset.Util.wixext/4.0.6 --global
-if ($LASTEXITCODE -ne 0) { throw 'Failed to install WiX extensions.' }
-
-$wxsFile      = Join-Path $repoRoot 'installer\qbPortWeaver.wxs'
-$installerDir = Join-Path $repoRoot 'installer'
-$setupMsi     = Join-Path $repoRoot "installer\qbPortWeaver_${Version}_Setup.msi"
-
-wix build $wxsFile `
-    -arch x64 `
-    -ext WixToolset.UI.wixext `
-    -ext WixToolset.Util.wixext `
-    -b $installerDir `
-    -d ProductVersion=$Version `
-    -d TFM=$tfm `
-    -out $setupMsi
-
-if ($LASTEXITCODE -ne 0) { throw 'WiX build failed.' }
-
-if (-not (Test-Path $setupMsi)) {
-    throw "Expected installer not found: $setupMsi"
-}
-
-Show-Ok "Installer : $setupMsi"
+$setupMsi = Join-Path $repoRoot "installer\$assetName"
+if (-not (Test-Path $setupMsi)) { throw "Expected installer not found: $setupMsi" }
 
 # ---------------------------------------------------------------------------
-# Step 4: Compute SHA256 checksum of the local MSI
+# Step 3: Compute SHA256 checksum of the local MSI
 # ---------------------------------------------------------------------------
 Show-Step 'Computing installer checksum...'
 
@@ -160,7 +93,7 @@ Show-Ok "SHA256    : $checksum"
 Show-Ok "URL       : $downloadUrl"
 
 # ---------------------------------------------------------------------------
-# Step 5: Stage package source and stamp placeholders
+# Step 4: Stage package source and stamp placeholders
 # ---------------------------------------------------------------------------
 Show-Step 'Staging and stamping Chocolatey package source...'
 
@@ -186,7 +119,7 @@ try {
     if ($unreplaced) { throw 'Unreplaced TEMPLATE_ placeholders found - stamping failed.' }
 
     # ---------------------------------------------------------------------------
-    # Step 6: Install community validation extension + pack
+    # Step 5: Install community validation extension + pack
     #         The extension hooks into choco pack and runs validation rules
     #         automatically - no separate validate command needed in v2.x.
     # ---------------------------------------------------------------------------

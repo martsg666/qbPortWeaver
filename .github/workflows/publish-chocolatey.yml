@@ -31,8 +31,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = $env:GH_INPUT_TAG
-          if (-not $tag.StartsWith('v')) {
-            throw "Tag must start with 'v' (e.g. vX.Y.Z). Got: $tag"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag must have the form vX.Y.Z. Got: $tag"
           }
           $version = $tag.TrimStart('v')
           "TAG=$tag"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append

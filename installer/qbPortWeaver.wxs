@@ -20,7 +20,7 @@
         <MediaTemplate EmbedCab="yes" />
 
         <!-- ARP metadata -->
-        <Icon Id="AppIcon.ico" SourceFile="..\qbPortWeaver\qbPortWeaver.ico" />
+        <Icon Id="AppIcon.ico" SourceFile="$(sys.SOURCEFILEDIR)..\qbPortWeaver\qbPortWeaver.ico" />
         <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
         <Property Id="ARPHELPLINK" Value="https://github.com/martsg666/qbPortWeaver" />
         <Property Id="ARPNOREPAIR" Value="1" />
@@ -56,7 +56,7 @@
 
         <!-- Minimal UI -->
         <ui:WixUI Id="WixUI_Minimal" />
-        <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+        <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)License.rtf" />
 
         <!-- Launch checkbox -->
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
@@ -109,12 +109,12 @@
         <ComponentGroup Id="AppComponents" Directory="INSTALLFOLDER">
 
             <Component Id="AppExecutable">
-                <File Source="..\qbPortWeaver\bin\Release\$(var.TFM)\win-x64\publish\qbPortWeaver.exe"
+                <File Source="$(sys.SOURCEFILEDIR)..\qbPortWeaver\bin\Release\$(var.TFM)\win-x64\publish\qbPortWeaver.exe"
                       KeyPath="yes" />
             </Component>
 
             <Component Id="AppReadme">
-                <File Source="..\README.md" />
+                <File Source="$(sys.SOURCEFILEDIR)..\README.md" />
             </Component>
 
             <!-- Helper service - provides a session 0 endpoint for privileged actions
@@ -122,7 +122,7 @@
                  ServiceControl stops the service before files are replaced on upgrade (Stop="both")
                  and removes it cleanly on uninstall. -->
             <Component Id="HelperServiceExe">
-                <File Source="..\HelperService\bin\Release\$(var.TFM)\win-x64\publish\qbPortWeaver.HelperService.exe"
+                <File Source="$(sys.SOURCEFILEDIR)..\HelperService\bin\Release\$(var.TFM)\win-x64\publish\qbPortWeaver.HelperService.exe"
                       KeyPath="yes" />
                 <ServiceInstall
                     Id="HelperServiceInstall"

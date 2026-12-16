@@ -1,6 +1,7 @@
 name: Build Check
 
-# Runs on every branch push and pull request to catch compile errors before release.
+# Runs on every pull request, and on pushes to the branches below, to catch compile and installer
+# errors before release.
 #
 # The push filter names branches rather than using 'tags-ignore': a push filter that lists only
 # tags/tags-ignore scopes the trigger to tags, so ignoring every tag left the push block matching
@@ -31,7 +32,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -39,12 +40,18 @@ jobs:
         # a compromised or force-pushed tag cannot silently introduce malicious code into
         # the pipeline. Update the SHA intentionally when upgrading the action.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false  # nothing after this uses git
 
       - name: Setup .NET
         # Pinned to a specific commit SHA - see checkout step for rationale.
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68  # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: '10.x'
+
+      # global.json decides which of the installed SDKs is used - see build-release.yml.
+      - name: Show the .NET SDK in use
+        run: dotnet --version
 
       # Same four files build-release.yml checks against the tag, but there is no tag here, so
       # this checks they agree with each other. That is the failure mode worth catching early:
@@ -102,3 +109,9 @@ jobs:
 
       - name: Build
         run: dotnet build qbPortWeaver.slnx --configuration Release /warnaserror
+
+      # The same script build-release.yml builds the release with, so a WiX or packaging error shows
+      # up here instead of after the tag is pushed. The MSI itself is discarded.
+      - name: Build MSI installer
+        shell: pwsh
+        run: .\scripts\Build-LocalMsi.ps1

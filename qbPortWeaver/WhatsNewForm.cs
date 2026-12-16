@@ -9,6 +9,13 @@ public partial class WhatsNewForm : Form
         "If you find qbPortWeaver useful, please star it on GitHub.";
 
     private const string ReleaseFeaturesText =
+        "New in 2.7.3\n\n" +
+        "PLACEHOLDER - replace before release\n" +
+        "Summarise this version's user-facing changes here, in the same voice as the sections below: " +
+        "a short title line, then a plain-language paragraph saying what it does for the user. The " +
+        "Debug.Assert in the constructor only checks that a 'New in <version>' section exists, not " +
+        "that it has been written, so this text will ship if it is not replaced.\n\n" +
+        "Previously released\n\n" +
         "New in 2.7.2\n\n" +
         "A maintenance release to keep everything up to date\n" +
         "Nothing changes in how you use qbPortWeaver. The components it is built with, and the tools that build " +
@@ -16,7 +23,6 @@ public partial class WhatsNewForm : Form
         "Changed: latest .NET security updates included\n" +
         "qbPortWeaver now ships with the December 2026 .NET update, which also brings in the security fixes " +
         "from November.\n\n" +
-        "Previously released\n\n" +
         "New in 2.7.1\n\n" +
         "Fixed: switching VPN protocol or provider no longer leaves qBittorrent on the old adapter\n" +
         "ProtonVPN and PIA use a different network adapter for each protocol, and each provider has its own, " +

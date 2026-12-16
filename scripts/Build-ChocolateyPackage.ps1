@@ -6,7 +6,7 @@
     This script mirrors the CI build-release.yml pipeline locally:
       1. Resolves the version from qbPortWeaver.csproj (or -Version parameter)
       2. Publishes both projects as self-contained single-file win-x64 executables
-      3. Builds the MSI installer using WiX Toolset v4
+      3. Builds the MSI installer using WiX Toolset v7
       4. Computes the SHA256 checksum of the local MSI
       5. Stamps the version, expected GitHub download URL, and checksum into a
          temporary copy of the choco/ package source files
@@ -16,8 +16,8 @@
     The choco/ source files are NOT permanently modified - all edits are written
     to a temp staging directory that is cleaned up after packing.
 
-    WiX Toolset v4 is installed/updated automatically by this script.
-    To install manually: dotnet tool update --global wix --version "4.0.6"
+    WiX Toolset v7 is installed/updated automatically by this script.
+    To install manually: dotnet tool update --global wix --version "7.0.1"
 
     To push the resulting .nupkg to the Chocolatey Community Repository, run:
       choco push <path-to.nupkg> --source https://push.chocolatey.org/ --api-key <key>
@@ -115,17 +115,17 @@ foreach ($exe in $publishedExes) {
 }
 
 # ---------------------------------------------------------------------------
-# Step 3: Build the MSI installer using WiX Toolset v4
+# Step 3: Build the MSI installer using WiX Toolset v7
 #         Output: installer\qbPortWeaver_{version}_Setup.msi
 # ---------------------------------------------------------------------------
-Show-Step 'Building MSI installer with WiX Toolset v4...'
+Show-Step 'Building MSI installer with WiX Toolset v7...'
 
 # Install/update WiX (idempotent - installs if missing, updates if present)
-dotnet tool update --global wix --version "4.0.6"
+dotnet tool update --global wix --version "7.0.1"
 if ($LASTEXITCODE -ne 0) { throw 'Failed to install/update WiX Toolset.' }
 
-# Install required extensions pinned to v4 (safe to run if already present)
-wix extension add WixToolset.UI.wixext/4.0.6 WixToolset.Util.wixext/4.0.6 --global
+# Install required extensions pinned to v7 (safe to run if already present)
+wix extension add WixToolset.UI.wixext/7.0.1 WixToolset.Util.wixext/7.0.1 --global -acceptEula wix7
 if ($LASTEXITCODE -ne 0) { throw 'Failed to install WiX extensions.' }
 
 $wxsFile      = Join-Path $repoRoot 'installer\qbPortWeaver.wxs'
@@ -133,6 +133,7 @@ $installerDir = Join-Path $repoRoot 'installer'
 $setupMsi     = Join-Path $repoRoot "installer\qbPortWeaver_${Version}_Setup.msi"
 
 wix build $wxsFile `
+    -acceptEula wix7 `
     -arch x64 `
     -ext WixToolset.UI.wixext `
     -ext WixToolset.Util.wixext `

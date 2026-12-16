@@ -188,15 +188,15 @@ jobs:
           }
 
       # -----------------------------------------------------------------------
-      # 6. Install WiX Toolset v4 (pinned to 4.0.6)
+      # 6. Install WiX Toolset v7 (pinned to 7.0.1)
       # -----------------------------------------------------------------------
       - name: Install WiX Toolset
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet tool update --global wix --version "4.0.6"
+          dotnet tool update --global wix --version "7.0.1"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          wix extension add WixToolset.UI.wixext/4.0.6 WixToolset.Util.wixext/4.0.6 --global
+          wix extension add WixToolset.UI.wixext/7.0.1 WixToolset.Util.wixext/7.0.1 --global -acceptEula wix7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           wix --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -215,6 +215,7 @@ jobs:
           $tfm     = (Select-String -Path 'qbPortWeaver\qbPortWeaver.csproj' -Pattern '<TargetFramework>([^<]+)</TargetFramework>').Matches[0].Groups[1].Value
 
           wix build installer\qbPortWeaver.wxs `
+            -acceptEula wix7 `
             -arch x64 `
             -ext WixToolset.UI.wixext `
             -ext WixToolset.Util.wixext `

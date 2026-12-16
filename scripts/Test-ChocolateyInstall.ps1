@@ -11,9 +11,13 @@
 
     Run Build-LocalMsi.ps1 or Build-ChocolateyPackage.ps1 first to produce the MSI.
 
+    Run this script from an elevated PowerShell window: the install is machine-wide and silent.
+
 .EXAMPLE
     .\scripts\Test-ChocolateyInstall.ps1
 #>
+
+#Requires -RunAsAdministrator
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'

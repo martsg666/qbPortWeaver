@@ -72,6 +72,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false  # nothing after this uses git
 
       - name: Setup .NET
         # Pinned to a commit SHA - see checkout step for rationale.
@@ -95,8 +96,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          # The SonarScanner runs on Java; use the runner's pre-installed JDK 17.
-          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          # No Java setup needed: the scanner downloads the Java version it requires.
 
           # No test project exists, so exclude everything from coverage: this leaves "Coverage on
           # New Code" with no lines to evaluate (N/A) instead of 0%, so the default "Sonar way"

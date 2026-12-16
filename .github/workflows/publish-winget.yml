@@ -46,8 +46,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = $env:GH_INPUT_TAG
-          if (-not $tag.StartsWith('v')) {
-            throw "Tag must start with 'v' (e.g. vX.Y.Z). Got: $tag"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag must have the form vX.Y.Z. Got: $tag"
           }
           $version = $tag.TrimStart('v')
           "TAG=$tag"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -164,6 +164,9 @@ jobs:
           RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
           MSI_URL:         ${{ steps.verify.outputs.MSI_URL }}
           WINGET_TOKEN:    ${{ secrets.WINGET_TOKEN }}
+          # wingetcreate targets .NET 9, which is out of support and may leave the runner image.
+          # This lets it run on a newer .NET when 9 is missing.
+          DOTNET_ROLL_FORWARD: Major
         run: |
           $ErrorActionPreference = 'Stop'
           # Pinned to a release asset and checked against its published SHA256, like the
@@ -259,6 +262,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
           WINGET_TOKEN:    ${{ secrets.WINGET_TOKEN }}
+          DOTNET_ROLL_FORWARD: Major  # see the Update manifests step
         run: |
           $ErrorActionPreference = 'Stop'
           $manifestDir = (Get-ChildItem -Path .\winget-out -Recurse -Filter '*.locale.en-US.yaml' |

@@ -46,7 +46,7 @@ public static class PortHistoryManager
     // condition once rather than once per event.
     private const string HistoryWriteStateKey = "portHistory.write";
 
-    private static readonly object _lock = new();
+    private static readonly Lock _lock = new();
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions _readOptions = new() { PropertyNameCaseInsensitive = true };
 

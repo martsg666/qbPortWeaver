@@ -19,7 +19,7 @@ internal static partial class MediaImporter
     internal const int FingerprintParallelism = 8;
     // Library index: fingerprints (size + partial SHA-256) of every file in the library folders.
     private static HashSet<string>? _libraryFingerprints;
-    private static readonly object _libraryLock = new();
+    private static readonly Lock _libraryLock = new();
     private static readonly SemaphoreSlim _libraryBuildSemaphore = new(1, 1);
     private static int _libraryBuildCycleCount;
     private static string _lastMoviesLibraryPath = string.Empty;
@@ -33,7 +33,7 @@ internal static partial class MediaImporter
     // Source cache: maps source file paths to their fingerprint so unchanged files are not re-hashed each cycle.
     // All access guarded by _sourceCacheLock (no `volatile` needed - lock provides the memory barrier).
     private static Dictionary<string, CacheEntry>? _sourceCache;
-    private static readonly object _sourceCacheLock = new();
+    private static readonly Lock _sourceCacheLock = new();
     private static bool _sourceCacheDirty;
     private static int _sourceCachedCount;
     private static int _sourceComputedCount;
@@ -45,7 +45,7 @@ internal static partial class MediaImporter
         new(StringComparer.OrdinalIgnoreCase);
 
     // Serialises cache file writes; a second line of defence behind MediaManagerService's one-operation gate.
-    private static readonly object _cacheFileLock = new();
+    private static readonly Lock _cacheFileLock = new();
 
     private const int FingerprintChunkBytes = 64 * 1024; // 64 KB per chunk (head + tail)
     private const string SourceCacheFileName = "qbPortWeaver.mediasource.json";

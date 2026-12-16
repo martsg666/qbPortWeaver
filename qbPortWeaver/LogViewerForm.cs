@@ -30,7 +30,7 @@ public partial class LogViewerForm : Form
     private readonly string _logFilePath;
     private string _activeLogFilePath;
     private bool _navigateToLatestIssuePending;
-    private readonly object _readLock = new();
+    private readonly Lock _readLock = new();
     // Source of truth: every parsed line of the active file, in order. The virtual list view
     // renders rows on demand from this store via _visibleRows, so no second copy of the log
     // exists inside a native control and a filter change never re-renders the document.

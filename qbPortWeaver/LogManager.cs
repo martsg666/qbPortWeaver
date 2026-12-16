@@ -47,7 +47,7 @@ public sealed class LogManager
 
     /// <summary>Absolute path to the active log file.</summary>
     public string LogFilePath { get; }
-    private readonly object _lock = new object();
+    private readonly Lock _lock = new();
     private int _writeCount;
     // Whether the current write-failure episode has already been announced. Guarded by _lock,
     // cleared by the next successful write. See LogWriteFailed for why this is latched.
